@@ -1,26 +1,56 @@
 import { createClient } from "@/lib/supabase/server";
-import { UserMenu } from "@/components/auth/user-menu";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 
 export default async function DashboardPage() {
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+
+  const [
+    { count: totalCustomers },
+    { count: activeDeals },
+    { data: dealValueData },
+    { count: totalActivities },
+  ] = await Promise.all([
+    supabase.from("customers").select("*", { count: "exact", head: true }),
+    supabase
+      .from("deals")
+      .select("*", { count: "exact", head: true })
+      .not("stage", "in", '("Closed Won","Closed Lost")'),
+    supabase.from("deals").select("value"),
+    supabase.from("activities").select("*", { count: "exact", head: true }),
+  ]);
+
+  const totalDealValue = (dealValueData ?? []).reduce(
+    (sum: number, d: { value: number }) => sum + (d.value ?? 0),
+    0
+  );
+
+  const stats = [
+    { title: "Total Customers", value: totalCustomers ?? 0 },
+    { title: "Active Deals", value: activeDeals ?? 0 },
+    {
+      title: "Total Deal Value",
+      value: `$${totalDealValue.toLocaleString()}`,
+    },
+    { title: "Activities", value: totalActivities ?? 0 },
+  ];
 
   return (
-    <div className="min-h-screen bg-background">
-      <header className="border-b">
-        <div className="container mx-auto flex h-16 items-center justify-between px-4">
-          <h1 className="font-semibold">
-            {process.env.NEXT_PUBLIC_APP_NAME ?? "App"}
-          </h1>
-          <UserMenu />
-        </div>
-      </header>
-      <main className="container mx-auto px-4 py-8">
-        <h2 className="text-2xl font-bold mb-4">Welcome back!</h2>
-        <p className="text-muted-foreground">Signed in as {user?.email}</p>
-      </main>
+    <div className="p-8">
+      <h1 className="text-3xl font-bold mb-8">Dashboard</h1>
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+        {stats.map((stat) => (
+          <Card key={stat.title}>
+            <CardHeader className="pb-2">
+              <CardTitle className="text-sm font-medium text-muted-foreground">
+                {stat.title}
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              <p className="text-3xl font-bold">{stat.value}</p>
+            </CardContent>
+          </Card>
+        ))}
+      </div>
     </div>
   );
 }
